@@ -27,9 +27,11 @@ export default async function StandingsPage({
 }: StandingsPageProps) {
 	const session = await auth();
 
-    const user = await db.orm.public.User.first({
-		email: session.user.email,
-	});
+	const user = session?.user?.email
+		? await db.orm.public.User.first({
+			email: session.user.email,
+		})
+		: null;
 
 	const { slug } = await params;
 	const { season: seasonSlug } = await searchParams;
@@ -39,7 +41,7 @@ export default async function StandingsPage({
 	if (!data) {
 		notFound();
 	}
-	console.log(data);
+	
 	const {
 		league,
 		season,
@@ -49,14 +51,18 @@ export default async function StandingsPage({
 		regularSeasonComplete,
 	} = data;
 
-	const playoffs = await getSeasonPlayoffs(season.id);
+	const membership = user
+		? await db.orm.public.LeagueUser
+			.where({
+				userId: user.id,
+				leagueId: league.id,
+			})
+			.first()
+		: null;
 
-	const membership = await db.orm.public.LeagueUser
-		.where({
-			userId: user.id,
-            leagueId: league.id
-		})
-		.first();
+	const canManage = membership
+		? canManageLeague(membership.role)
+		: false;
 
 	if (!season) {
 		return (
@@ -76,6 +82,8 @@ export default async function StandingsPage({
 		);
 	}
 
+	const playoffs = await getSeasonPlayoffs(season.id);
+	
 	return (
 		<main className="mx-auto w-full max-w-7xl px-6 py-12">
 			<div className="flex justify-between py-4 first:pt-0 flex-col gap-6 sm:flex-row sm:items-center">
@@ -106,7 +114,7 @@ export default async function StandingsPage({
 				</div>
 			</div>
 
-			{!playoffs.started && regularSeasonComplete && canManageLeague(membership.role) && (
+			{!playoffs.started && regularSeasonComplete && canManage && (
 				<StartPlayoffsButton
 				    leagueId={league.id}
 					seasonId={season.id}
@@ -161,7 +169,7 @@ export default async function StandingsPage({
 					playoffs={playoffs}
 			        leagueSlug={league.slug}
 					leagueId={league.id}
-					canManagePlayoffs={canManageLeague(membership.role)}
+					canManagePlayoffs={canManage}
 				/>
 			)}
 
